@@ -1,0 +1,83 @@
+name: Build and publish release binaries
+
+# Triggered by pushing a version tag, e.g.:
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# Builds a real binary on each target platform's own native runner (this is
+# required — PyInstaller cannot cross-compile), then commits the results
+# into backend/releases/ on main. That push triggers Railway's auto-deploy,
+# so the new binaries go live automatically.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact_os: linux
+            artifact_arch: amd64
+          - os: macos-13          # Intel
+            artifact_os: darwin
+            artifact_arch: amd64
+          - os: macos-14          # Apple Silicon
+            artifact_os: darwin
+            artifact_arch: arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build binary
+        working-directory: client
+        run: |
+          chmod +x build_release.sh
+          ./build_release.sh
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sharehost-${{ matrix.artifact_os }}-${{ matrix.artifact_arch }}
+          path: client/release/*
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded
+
+      - name: Move binaries into backend/releases
+        run: |
+          mkdir -p backend/releases
+          find downloaded -type f -exec cp {} backend/releases/ \;
+          ls -la backend/releases/
+
+      - name: Commit and push
+        run: |
+          git config user.name "sharehost-release-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add backend/releases/
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "release: publish binaries for ${GITHUB_REF_NAME}"
+            git push origin HEAD:main
+          fi

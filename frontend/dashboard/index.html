@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>ShareHost — Dashboard</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#c9d1d9; --muted:#8b949e; --accent:#58a6ff; --green:#3fb950; --red:#f85149; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: ui-monospace, "SF Mono", Menlo, monospace; padding: 24px; }
+  h1 { font-size: 18px; margin-bottom: 24px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: none; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; }
+  .badge.online, .badge.active { background: rgba(63,185,80,0.15); color: var(--green); }
+  .badge.offline, .badge.expired, .badge.revoked { background: rgba(248,81,73,0.15); color: var(--red); }
+  .actions button { background: transparent; border: 1px solid var(--border); color: var(--text); border-radius: 6px;
+                     padding: 4px 10px; cursor: pointer; font-size: 12px; margin-left: 6px; }
+  .actions button:hover { border-color: var(--accent); color: var(--accent); }
+  .cta { display: flex; gap: 10px; margin-top: 8px; }
+  .cta button { flex: 1; background: var(--accent); border: none; color: #0d1117; font-weight: 600;
+                padding: 10px; border-radius: 6px; cursor: pointer; }
+  .meta { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>ShareHost</h1>
+
+<div class="panel">
+  <h2>Devices</h2>
+  <div id="devices"></div>
+</div>
+
+<div class="panel">
+  <h2>Active Sessions</h2>
+  <div id="sessions"></div>
+</div>
+
+<div class="panel cta">
+  <button onclick="location.href='/dashboard/new-terminal'">Create Terminal Session</button>
+  <button onclick="location.href='/dashboard/new-tunnel'">Create Tunnel</button>
+  <button onclick="location.href='/dashboard/connect'">Connect to Session</button>
+</div>
+
+<script>
+async function load() {
+  const [devices, sessions] = await Promise.all([
+    fetch('/api/devices').then(r => r.json()),
+    fetch('/api/sessions/active').then(r => r.json()),
+  ]);
+
+  const devicesEl = document.getElementById('devices');
+  devicesEl.innerHTML = devices.map(d => {
+    const online = d.last_seen && (Date.now()/1000 - d.last_seen) < 60;
+    return `<div class="row">
+      <span>${d.label || d.device_id}</span>
+      <span class="badge ${online ? 'online' : 'offline'}">${online ? 'ONLINE' : 'OFFLINE'}</span>
+    </div>`;
+  }).join('') || '<div class="meta">No devices registered yet.</div>';
+
+  const sessionsEl = document.getElementById('sessions');
+  sessionsEl.innerHTML = sessions.map(s => {
+    const label = s.type === 'tunnel' ? `Tunnel (${s.session_id})` : `Terminal (${s.session_id})`;
+    const expires = new Date(s.expires_at * 1000).toLocaleString();
+    return `<div class="row">
+      <div>
+        <div>${label}</div>
+        <div class="meta">expires ${expires} · last activity ${s.last_activity ? new Date(s.last_activity*1000).toLocaleTimeString() : '—'}</div>
+      </div>
+      <div>
+        <span class="badge ${s.status}">${s.status.toUpperCase()}</span>
+        <span class="actions"><button onclick="revoke('${s.session_id}')">Revoke</button></span>
+      </div>
+    </div>`;
+  }).join('') || '<div class="meta">No active sessions.</div>';
+}
+
+async function revoke(sessionId) {
+  await fetch(`/api/sessions/${sessionId}/revoke`, { method: 'POST' });
+  load();
+}
+
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>

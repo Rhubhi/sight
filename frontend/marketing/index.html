@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ShareHost — share a terminal, not your infra</title>
+<link rel="icon" href="assets/favicon-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Caveat:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0c0f16;
+    --panel:#12161f;
+    --panel-2:#0e1119;
+    --border:#242a37;
+    --text:#dde3ec;
+    --muted:#8891a2;
+    --muted-2:#565f72;
+    --green:#4fd1a5;
+    --amber:#e8a33d;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+    --sans: "Inter", system-ui, sans-serif;
+    --hand: "Caveat", cursive;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{scroll-behavior:smooth;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  a{color:inherit; text-decoration:none;}
+  .wrap{max-width:1120px; margin:0 auto; padding:0 28px;}
+
+  /* film grain — the one texture doing real work here */
+  .grain{
+    position:fixed; inset:-100px; z-index:200; pointer-events:none;
+    opacity:0.05; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  body::before{
+    content:"";
+    position:fixed; inset:0; z-index:-1;
+    background:
+      radial-gradient(700px 420px at 78% -8%, rgba(79,209,165,0.08), transparent 60%),
+      radial-gradient(600px 500px at -10% 30%, rgba(232,163,61,0.05), transparent 55%);
+  }
+
+  /* ---------- nav ---------- */
+  nav{
+    position:sticky; top:0; z-index:50;
+    background:rgba(12,15,22,0.82);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--border);
+  }
+  nav .wrap{
+    display:flex; align-items:center; justify-content:space-between;
+    height:62px;
+  }
+  .logo{
+    font-family:var(--mono); font-weight:600; font-size:15px;
+    display:flex; align-items:center; gap:10px; letter-spacing:-0.02em;
+  }
+  .logo-badge{
+    width:30px; height:30px; border-radius:8px;
+    background:var(--panel); border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center;
+    flex-shrink:0;
+  }
+  .logo-badge img{width:19px; height:auto; display:block;}
+  .logo .dot{width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 10px var(--green); animation:pulse 2.4s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.4;}}
+  .navlinks{display:flex; align-items:center; gap:30px; font-size:14px; color:var(--muted);}
+  .navlinks a:hover{color:var(--text);}
+  .navlinks .cta{
+    font-family:var(--mono); color:var(--text); border:1px solid var(--border);
+    padding:7px 14px; border-radius:6px; font-size:13px; transform:rotate(-0.6deg); display:inline-block;
+  }
+  .navlinks .cta:hover{border-color:var(--green); color:var(--green);}
+
+  /* ---------- hero ---------- */
+  header.hero{padding:88px 0 60px; position:relative;}
+  .hero-grid{
+    display:grid; grid-template-columns:1.05fr 0.95fr; gap:40px; align-items:start;
+  }
+  .eyebrow{
+    font-family:var(--mono); font-size:12px; letter-spacing:0.1em; text-transform:uppercase;
+    color:var(--amber); margin-bottom:18px; display:flex; align-items:center; gap:10px;
+  }
+  .eyebrow::before{content:""; width:16px; height:1px; background:var(--amber); display:inline-block;}
+  h1{
+    font-family:var(--mono); font-weight:600; font-size:46px; line-height:1.1;
+    letter-spacing:-0.02em; color:var(--text); margin-bottom:22px; max-width:11ch;
+  }
+  h1 .accent{color:var(--green); position:relative;}
+  h1 .strike{
+    position:relative; color:var(--muted-2); text-decoration:line-through;
+    text-decoration-color:var(--amber); text-decoration-thickness:2px;
+  }
+  .lede{
+    font-size:17px; color:var(--muted); max-width:44ch; margin-bottom:14px;
+  }
+  .aside-note{
+    font-family:var(--hand); font-size:21px; color:var(--amber); margin:2px 0 30px 2px;
+    transform:rotate(-1deg); display:inline-block;
+  }
+  .hero-actions{display:flex; align-items:center; gap:16px; margin-bottom:26px; flex-wrap:wrap;}
+  .btn-primary{
+    background:var(--green); color:#0b0e14; font-family:var(--mono); font-weight:600;
+    font-size:14px; padding:12px 20px; border-radius:6px; display:inline-flex; align-items:center; gap:8px;
+    box-shadow:0 6px 0 0 #2f9975;
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .btn-primary:hover{transform:translateY(2px); box-shadow:0 4px 0 0 #2f9975;}
+  .btn-secondary{
+    font-family:var(--mono); font-size:14px; color:var(--text); border:1px solid var(--border);
+    padding:12px 20px; border-radius:6px;
+  }
+  .btn-secondary:hover{border-color:var(--muted-2);}
+  .install-line{
+    font-family:var(--mono); font-size:13px; color:var(--muted);
+    background:var(--panel); border:1px solid var(--border); border-radius:6px;
+    padding:12px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px;
+    max-width:440px;
+  }
+  .install-line code{color:var(--text);}
+  .install-line button{
+    background:none; border:none; color:var(--muted); cursor:pointer; font-family:var(--sans); font-size:12px;
+    padding:4px 8px; border-radius:4px;
+  }
+  .install-line button:hover{color:var(--text); background:var(--panel-2);}
+
+  /* ---------- terminal ---------- */
+  .term-stack{position:relative; padding-top:22px;}
+  .term{
+    background:var(--panel); border:1px solid var(--border); border-radius:10px;
+    overflow:hidden; box-shadow:0 24px 60px -20px rgba(0,0,0,0.65);
+    transform:rotate(0.9deg);
+    position:relative; z-index:2;
+  }
+  .term-stack::before{
+    content:""; position:absolute; inset:22px -14px 0 14px;
+    border:1px solid var(--border); border-radius:10px; background:var(--panel-2);
+    transform:rotate(-1.6deg); z-index:1; opacity:0.6;
+  }
+  .term-bar{
+    display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--border);
+    background:var(--panel-2);
+  }
+  .term-bar span{width:10px; height:10px; border-radius:50%; background:var(--border);}
+  .term-title{
+    font-family:var(--mono); font-size:12px; color:var(--muted-2); margin-left:6px;
+  }
+  .term-body{
+    font-family:var(--mono); font-size:13px; line-height:1.75; padding:20px;
+    min-height:290px; color:var(--muted);
+  }
+  .term-body .prompt{color:var(--green);}
+  .term-body .cmd{color:var(--text);}
+  .term-body .ok{color:var(--green);}
+  .term-body .warn{color:var(--amber);}
+  .term-body .id{color:var(--text); font-weight:600;}
+  .cursor{display:inline-block; width:7px; height:14px; background:var(--green); vertical-align:middle; animation:blink 1s steps(1) infinite;}
+  @keyframes blink{50%{opacity:0;}}
+  .term-caption{
+    font-family:var(--hand); color:var(--muted-2); font-size:18px; text-align:right; margin-top:14px; margin-right:10px;
+  }
+
+  /* ---------- sections ---------- */
+  section{padding:76px 0; border-top:1px solid var(--border);}
+  .section-head{margin-bottom:44px; max-width:56ch;}
+  .section-eyebrow{
+    font-family:var(--mono); font-size:12px; color:var(--muted-2); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:12px;
+  }
+  h2{font-family:var(--mono); font-size:25px; font-weight:600; letter-spacing:-0.01em; margin-bottom:10px;}
+  .section-head p{color:var(--muted); font-size:15px;}
+
+  .steps{display:grid; grid-template-columns:0.9fr 1.15fr 0.95fr; gap:0; border:1px solid var(--border); border-radius:10px; overflow:hidden;}
+  .step{background:var(--panel); padding:30px 26px; border-right:1px solid var(--border); position:relative;}
+  .step:last-child{border-right:none;}
+  .step:nth-child(2){background:var(--panel-2);}
+  .step .n{font-family:var(--mono); font-size:13px; color:var(--muted-2); margin-bottom:16px;}
+  .step h3{font-family:var(--mono); font-size:16px; font-weight:600; margin-bottom:10px;}
+  .step p{color:var(--muted); font-size:14px;}
+  .step code{
+    display:block; margin-top:14px; font-family:var(--mono); font-size:12.5px; color:var(--green);
+    background:var(--panel); border:1px solid var(--border); border-radius:5px; padding:8px 10px;
+  }
+
+  /* security section */
+  .sec-grid{display:grid; grid-template-columns:1fr 0.92fr; gap:48px; align-items:start;}
+  .sec-copy p{color:var(--muted); font-size:15px; margin-bottom:16px;}
+  .sec-copy strong{color:var(--text); font-weight:600;}
+  .flow{
+    font-family:var(--mono); font-size:13px; color:var(--muted); margin-top:22px;
+    border-left:2px solid var(--border); padding-left:16px;
+  }
+  .flow div{padding:4px 0;}
+  .flow .hit{color:var(--green);}
+  .flow .diff{color:var(--amber);}
+
+  .warn-term{transform:rotate(-0.7deg);}
+  .warn-term .term-body{color:var(--muted);}
+  .warn-term .flag{color:var(--amber); font-weight:600;}
+  .warn-term .safe{color:var(--green);}
+
+  /* honest note */
+  .honest{
+    background:var(--panel); border:1px dashed var(--border); border-radius:10px;
+    padding:22px 24px; margin-top:32px; font-size:14px; color:var(--muted);
+  }
+  .honest strong{color:var(--text);}
+
+  /* install cta */
+  .install-cta{text-align:center; padding:92px 0;}
+  .install-cta h2{font-size:28px; margin-bottom:6px;}
+  .install-cta .sub{font-family:var(--hand); color:var(--amber); font-size:19px; margin-bottom:30px; transform:rotate(-0.6deg); display:inline-block;}
+  .install-block{
+    max-width:520px; margin:0 auto; text-align:left;
+    background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px 20px;
+    font-family:var(--mono); font-size:14px; display:flex; align-items:center; justify-content:space-between; gap:16px;
+  }
+  .install-block button{
+    background:var(--green); color:#0b0e14; border:none; font-family:var(--mono); font-weight:600;
+    font-size:12px; padding:8px 12px; border-radius:5px; cursor:pointer; white-space:nowrap;
+  }
+
+  footer{border-top:1px solid var(--border); padding:30px 0;}
+  footer .wrap{display:flex; align-items:center; justify-content:space-between; font-size:13px; color:var(--muted-2); flex-wrap:wrap; gap:12px;}
+  footer .flinks{display:flex; gap:24px;}
+  footer .flinks a:hover{color:var(--muted);}
+
+  .reveal{opacity:0; transform:translateY(14px); transition:opacity .5s ease, transform .5s ease;}
+  .reveal.in{opacity:1; transform:translateY(0);}
+
+  @media (max-width: 860px){
+    .hero-grid, .sec-grid{grid-template-columns:1fr;}
+    .steps{grid-template-columns:1fr;}
+    .step{border-right:none; border-bottom:1px solid var(--border);}
+    h1{font-size:32px; max-width:none;}
+    .navlinks{display:none;}
+    .term{transform:none;}
+    .term-stack::before{display:none;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .cursor, .logo .dot{animation:none;}
+    html{scroll-behavior:auto;}
+    .reveal{opacity:1; transform:none; transition:none;}
+  }
+</style>
+</head>
+<body>
+<div class="grain"></div>
+
+<nav>
+  <div class="wrap">
+    <div class="logo"><span class="logo-badge"><img src="assets/logo-icon.png" alt="ShareHost"></span>ShareHost<span class="dot" style="margin-left:2px;"></span></div>
+    <div class="navlinks">
+      <a href="#how">How it works</a>
+      <a href="#security">Security</a>
+      <a href="#install" class="cta">Get started →</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="eyebrow">Self-hosted · MIT licensed</div>
+      <h1>Share a <span class="strike">server</span><br>terminal, not your <span class="accent">infra</span>.</h1>
+      <p class="lede">Point a friend, a client, or your own laptop at a live shell or a local port — over a relay you run yourself, on your own domain. No SSH keys to email, no third party in the middle.</p>
+      <span class="aside-note">— built this after "just give me SSH access" one too many times</span>
+      <div class="hero-actions">
+        <a class="btn-primary" href="#install">Install ShareHost →</a>
+        <a class="btn-secondary" href="#how">See how it works</a>
+      </div>
+      <div class="install-line">
+        <code>curl -fsSL sharehost.indevs.in/install.sh | bash</code>
+        <button onclick="copyInstall(this)">Copy</button>
+      </div>
+    </div>
+
+    <div class="term-stack">
+      <div class="term">
+        <div class="term-bar">
+          <span></span><span></span><span></span>
+          <span class="term-title">~ sharehost host</span>
+        </div>
+        <div class="term-body" id="termBody"></div>
+      </div>
+      <div class="term-caption">that's really it, no dashboard required</div>
+    </div>
+  </div>
+</header>
+
+<section id="how" class="reveal">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="section-eyebrow">How it works</div>
+      <h2>Three commands, one relay.</h2>
+      <p>Host generates a session, the relay routes it, the other side connects. No port forwarding, no DNS record per session, no "hang on let me open a firewall rule."</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="n">01 — you</div>
+        <h3>Host a session</h3>
+        <p>Run it from whatever box you want to share — laptop, VPS, a Pi under your desk. ShareHost handles the device auth.</p>
+        <code>$ sharehost host</code>
+      </div>
+      <div class="step">
+        <div class="n">02 — the relay</div>
+        <h3>Get a session ID</h3>
+        <p>A random, high-entropy ID — not a password, not a secret, just something to route on. Send it however's easiest.</p>
+        <code>K7xP2mQ9aL4vN8cR</code>
+      </div>
+      <div class="step">
+        <div class="n">03 — them</div>
+        <h3>They connect</h3>
+        <p>From a browser, or the CLI on their machine. Either way the relay just forwards authenticated bytes — it can't run anything itself.</p>
+        <code>$ sharehost connect K7xP...</code>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="security" class="reveal">
+  <div class="wrap sec-grid">
+    <div class="sec-copy">
+      <div class="section-eyebrow">Security</div>
+      <h2>Your keys never leave your device. Ever.</h2>
+      <p>Every device — host and receiver — generates its own <strong>ed25519 keypair</strong> locally the first time it runs. Only the public half ever reaches the backend. There's nothing to leak because there's nothing sensitive stored.</p>
+      <p>First connection to a host, ShareHost remembers its key. If that key ever changes later, it stops cold and makes you look at it — same idea as SSH's host-key check, just louder about it, because quiet failure modes are how people get burned.</p>
+      <div class="flow">
+        <div>first connection → receive host key → <span class="hit">store as trusted</span></div>
+        <div>later connection → compare keys → match → <span class="hit">connect, no fuss</span></div>
+        <div>later connection → compare keys → mismatch → <span class="diff">stop. refuse. make you verify.</span></div>
+      </div>
+      <div class="honest">
+        <strong>Being upfront:</strong> the CLI's actual mismatch warning is a lot more unhinged than what's on the right — think ALL CAPS and "bro why is the key different." Toned it down for the website. The security logic underneath is identical either way.
+      </div>
+    </div>
+
+    <div class="term warn-term">
+      <div class="term-bar">
+        <span></span><span></span><span></span>
+        <span class="term-title">~ sharehost connect</span>
+      </div>
+      <div class="term-body">
+&gt; Connecting to K7xP2mQ9aL4vN8cR...<br><br>
+<span class="flag">⚠ Host identity has changed since your last connection.</span><br><br>
+Previous key:  SHA256:8f2a...c91e<br>
+Received key:  SHA256:41bc...0a7f<br><br>
+Expected if they rebuilt the box. Not expected otherwise.<br><br>
+Connection refused until you confirm the new key is legit.<br><br>
+<span class="safe">$ sharehost trust K7xP2mQ9aL4vN8cR --verified</span><span class="cursor"></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install" class="install-cta reveal">
+  <div class="wrap">
+    <h2>Run your own relay.</h2>
+    <span class="sub">your domain, your rules, your terminal</span>
+    <div class="install-block">
+      <code>curl -fsSL sharehost.indevs.in/install.sh | bash</code>
+      <button onclick="copyInstall(this)">Copy</button>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span style="display:flex; align-items:center; gap:9px;"><img src="assets/logo-icon.png" alt="" style="width:16px; height:auto; opacity:0.85;"> © 2026 ShareHost. Self-hosted, on principle.</span>
+    <div class="flinks">
+      <a href="#how">Docs</a>
+      <a href="#security">Security</a>
+      <a href="#">GitHub</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+function copyInstall(btn){
+  navigator.clipboard.writeText('curl -fsSL sharehost.indevs.in/install.sh | bash');
+  const orig = btn.textContent;
+  btn.textContent = 'Copied';
+  setTimeout(() => btn.textContent = orig, 1400);
+}
+
+const lines = [
+  { html: '<span class="prompt">$</span> <span class="cmd">sharehost host</span>', pause: 400 },
+  { html: '&nbsp;', pause: 100 },
+  { html: 'Generating device identity...', pause: 500 },
+  { html: '<span class="ok">✓</span> Device authenticated', pause: 350 },
+  { html: '<span class="ok">✓</span> Session created', pause: 350 },
+  { html: '<span class="ok">✓</span> Relay connected', pause: 500 },
+  { html: '&nbsp;', pause: 200 },
+  { html: 'Session:', pause: 200 },
+  { html: '<span class="id">K7xP2mQ9aL4vN8cR</span>', pause: 400 },
+  { html: '&nbsp;', pause: 200 },
+  { html: 'Browser: <span style="color:var(--muted)">sharehost.indevs.in/session/K7xP2mQ9aL4vN8cR</span>', pause: 300 },
+  { html: 'CLI: <span style="color:var(--muted)">sharehost connect K7xP2mQ9aL4vN8cR</span>', pause: 600 },
+  { html: '&nbsp;', pause: 200 },
+  { html: '<span class="warn">waiting for receiver...</span>', pause: 900 },
+  { html: '<span class="ok">✓ receiver connected</span><span class="cursor"></span>', pause: 0 },
+];
+
+const el = document.getElementById('termBody');
+let i = 0;
+function typeNext(){
+  if (i >= lines.length){ return; }
+  const div = document.createElement('div');
+  div.innerHTML = lines[i].html;
+  el.appendChild(div);
+  const wait = lines[i].pause;
+  i++;
+  setTimeout(typeNext, wait);
+}
+const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (prefersReduced){
+  el.innerHTML = lines.map(l => `<div>${l.html}</div>`).join('');
+} else {
+  typeNext();
+}
+
+// scroll reveal
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('in'); });
+}, { threshold: 0.12 });
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+</script>
+
+</body>
+</html>

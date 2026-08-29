@@ -1,0 +1,19 @@
+[Unit]
+Description=ShareHost tunnel/session client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=__SHAREHOST_BIN__ tunnel __PORT__
+Restart=on-failure
+RestartSec=3
+# Backend-driven expiration stops the client process itself (session expiry
+# closes the relay websocket, which ends this process); systemd should not
+# resurrect an intentionally-expired session, so cap restart attempts.
+StartLimitIntervalSec=600
+StartLimitBurst=10
+Environment=SHAREHOST_HOME=%h/.sharehost
+
+[Install]
+WantedBy=default.target

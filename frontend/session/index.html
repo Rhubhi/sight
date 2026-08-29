@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>ShareHost — Session</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/xterm/5.3.0/css/xterm.min.css" />
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #c9d1d9; --accent: #58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px;
+           background: var(--panel); border-bottom: 1px solid var(--border); }
+  header .title { font-weight: 600; }
+  header .session-id { color: var(--accent); }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #f85149; }
+  .dot.connected { background: #3fb950; }
+  #terminal-wrap { padding: 16px; }
+  #terminal { height: calc(100vh - 90px); }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">ShareHost — Session <span class="session-id" id="session-id-label"></span></div>
+  <div class="status"><span class="dot" id="status-dot"></span><span id="status-text">Connecting...</span></div>
+</header>
+<div id="terminal-wrap"><div id="terminal"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xterm/5.3.0/xterm.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xterm/5.3.0/addon-fit/xterm-addon-fit.min.js"></script>
+<script>
+// The browser NEVER executes commands directly against the backend — it
+// only relays keystrokes/output through the authenticated WebSocket relay,
+// which forwards to the host's PTY. See backend/relay.py.
+//
+// NOTE: the CLI authenticates receivers with a real ed25519 challenge
+// signature (see client/identity.py). Replicating that from a browser
+// needs a WebCrypto signing routine that isn't wired up yet — tracked as
+// follow-up work. Until then, this page cannot fully authenticate a
+// browser-based receiver; sharehost connect <session-id> from the CLI is
+// the supported path today.
+
+const sessionId = window.location.pathname.split("/").filter(Boolean).pop();
+document.getElementById("session-id-label").textContent = sessionId;
+
+const term = new Terminal({
+  theme: { background: "#0d1117", foreground: "#c9d1d9" },
+  fontFamily: "ui-monospace, SF Mono, Menlo, monospace",
+  fontSize: 14,
+  cursorBlink: true,
+});
+const fitAddon = new FitAddon.FitAddon();
+term.loadAddon(fitAddon);
+term.open(document.getElementById("terminal"));
+fitAddon.fit();
+window.addEventListener("resize", () => fitAddon.fit());
+
+const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws/relay`);
+const statusDot = document.getElementById("status-dot");
+const statusText = document.getElementById("status-text");
+
+// NOTE: in a full implementation the session credential is fetched from
+// /api/sessions/join after the receiver authenticates with their device
+// key, then passed here instead of a placeholder.
+ws.addEventListener("open", () => {
+  ws.send(JSON.stringify({
+    session_id: sessionId,
+    credential: window.__SHAREHOST_SESSION_CREDENTIAL__ || "",
+    role: "receiver",
+    device_id: "browser",
+  }));
+  statusDot.classList.add("connected");
+  statusText.textContent = "Connected";
+});
+
+ws.addEventListener("message", (event) => {
+  term.write(event.data);
+});
+
+ws.addEventListener("close", () => {
+  statusDot.classList.remove("connected");
+  statusText.textContent = "Disconnected";
+  term.write("\r\n\x1b[31m[session closed]\x1b[0m\r\n");
+});
+
+term.onData((data) => {
+  if (ws.readyState === WebSocket.OPEN) ws.send(data);
+});
+</script>
+</body>
+</html>
